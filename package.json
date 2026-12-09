@@ -1,0 +1,19 @@
+{
+  "name": "short-drama-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "小说一键生成短剧正片：分镜剧本 → 图片 → 分镜视频 → 合成正片",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node tools/smoke-test.js && node tools/payment-test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.3.0",
+    "qrcode": "^1.5.4"
+  }
+}

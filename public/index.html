@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>短剧工坊 · 小说一键成片</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">剧</div>
+      <div>
+        <h1>短剧工坊</h1>
+        <p>小说 → 分镜剧本 → 图片 → 分镜视频 → 完整正片</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span id="ffmpegBadge" class="badge badge-muted">检测环境中…</span>
+      <button class="btn btn-ghost" id="btnAccount">账户与充值</button>
+      <button class="btn btn-primary" id="btnSettings">API 密钥设置</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel input-panel">
+      <div class="panel-head">
+        <h2>创作输入</h2>
+        <span class="hint">支持粘贴小说或导入 .txt</span>
+      </div>
+
+      <label class="field-label" for="novel">小说正文</label>
+      <div class="novel-wrap">
+        <textarea id="novel" placeholder="在这里粘贴小说正文，建议 800–5000 字，剧情节奏紧凑效果更好…" spellcheck="false"></textarea>
+        <div class="novel-toolbar">
+          <span id="novelCount">0 字</span>
+          <div>
+            <label class="btn btn-mini" for="novelFile">导入 txt</label>
+            <input id="novelFile" type="file" accept=".txt,text/plain" hidden />
+            <button class="btn btn-mini" id="btnSample">填入示例</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <div class="field">
+          <label class="field-label" for="style">视觉风格</label>
+          <input id="style" value="电影感、写实、精致光影、统一色调" />
+        </div>
+        <div class="field">
+          <label class="field-label" for="shotCount">镜头数量</label>
+          <input id="shotCount" type="number" min="1" max="80" value="12" />
+        </div>
+        <div class="field">
+          <label class="field-label" for="aspect">画面比例</label>
+          <select id="aspect">
+            <option value="9:16" selected>9:16 竖屏（短剧推荐）</option>
+            <option value="16:9">16:9 横屏</option>
+            <option value="1:1">1:1 方形</option>
+            <option value="4:3">4:3</option>
+            <option value="3:4">3:4</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="videoDuration">单镜时长（秒）</label>
+          <input id="videoDuration" type="number" min="4" max="15" value="5" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="customInstruction">补充要求（可选）</label>
+        <textarea id="customInstruction" rows="2" placeholder="例如：古风虐恋、女主红衣、结尾留悬念…"></textarea>
+      </div>
+
+      <div class="run-actions">
+        <button class="btn btn-outline" id="btnStoryboard">仅生成分镜</button>
+        <button class="btn btn-primary btn-lg" id="btnRun">一键生成正片</button>
+      </div>
+      <p class="fineprint">流水线会调用你填写的专属 API Key 产生费用；额度请到对应服务商控制台充值。本项目不代收、不托管你的密钥。</p>
+    </section>
+
+    <section class="panel work-panel">
+      <div class="panel-head">
+        <h2>生成进度</h2>
+        <span id="runId" class="hint">尚未开始</span>
+      </div>
+
+      <div class="progress-wrap">
+        <div class="progress-bar"><div id="progressFill"></div></div>
+        <div class="stages" id="stages">
+          <div class="stage" data-stage="script"><span>1</span><b>分镜剧本</b></div>
+          <div class="stage" data-stage="image"><span>2</span><b>分镜图片</b></div>
+          <div class="stage" data-stage="video"><span>3</span><b>分镜视频</b></div>
+          <div class="stage" data-stage="compose"><span>4</span><b>合成正片</b></div>
+          <div class="stage" data-stage="done"><span>5</span><b>完成</b></div>
+        </div>
+      </div>
+
+      <div id="logBox" class="log-box" aria-live="polite">
+        <div class="log-empty">运行后这里会实时显示流水线日志</div>
+      </div>
+
+      <div id="resultCard" class="result-card hidden">
+        <div class="panel-head">
+          <h2>成片</h2>
+          <span id="resultTitle" class="hint"></span>
+        </div>
+        <video id="finalVideo" controls playsinline></video>
+        <div class="download-row">
+          <a id="downloadVideo" class="btn btn-primary" download>下载正片 MP4</a>
+          <a id="downloadSrt" class="btn btn-outline" download>下载字幕 SRT</a>
+          <a id="downloadStoryboard" class="btn btn-outline" download>下载分镜 JSON</a>
+        </div>
+      </div>
+
+      <div id="boardCard" class="board-card hidden">
+        <div class="panel-head">
+          <h2>分镜剧本</h2>
+          <span id="boardMeta" class="hint"></span>
+        </div>
+        <div id="shots" class="shots"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 密钥设置 -->
+  <div class="modal hidden" id="settingsModal">
+    <div class="modal-backdrop" data-close="settingsModal"></div>
+    <div class="modal-dialog wide">
+      <div class="modal-head">
+        <h3>专属 API 密钥设置</h3>
+        <button class="icon-btn" data-close="settingsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="notice">
+          <b>密钥安全说明</b>：密钥只保存在<b>当前浏览器</b>的本地存储里，不会写入项目文件、不会记入日志；每次任务只临时传给本机服务用于调用 API。请只在信任的电脑上使用。
+        </div>
+        <div class="recharge-links">
+          充值入口（请用自己的账号在服务商控制台用微信支付充值）：
+          <a href="https://console.volcengine.com/finance/fund/recharge" target="_blank" rel="noreferrer">火山方舟充值</a>
+          <a href="https://klingai.com/dev/pricing" target="_blank" rel="noreferrer">可灵资源包</a>
+          <a href="https://platform.openai.com/billing" target="_blank" rel="noreferrer">OpenAI Billing</a>
+        </div>
+
+        <fieldset class="provider-block">
+          <legend>1. 文本模型（小说 → 分镜剧本）</legend>
+          <div class="form-grid">
+            <label>服务商<select id="llmProvider">
+              <option value="ark" selected>火山方舟</option>
+              <option value="openai">OpenAI 兼容</option>
+              <option value="custom">自定义</option>
+            </select></label>
+            <label>接口地址<input id="llmBase" value="https://ark.cn-beijing.volces.com/api/v3" /></label>
+            <label>模型 ID<input id="llmModel" value="doubao-seed-1-6-250615" /></label>
+            <label>API Key<input id="llmKey" type="password" placeholder="填入你的专属密钥" autocomplete="off" /></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="provider-block">
+          <legend>2. 图片模型（分镜 → 图片）</legend>
+          <div class="form-grid">
+            <label>服务商<select id="imageProvider">
+              <option value="ark" selected>火山方舟 Seedream</option>
+              <option value="openai">OpenAI 兼容</option>
+              <option value="custom">自定义</option>
+            </select></label>
+            <label>接口地址<input id="imageBase" value="https://ark.cn-beijing.volces.com/api/v3" /></label>
+            <label>模型 ID<input id="imageModel" value="doubao-seedream-5-0-260128" /></label>
+            <label>API Key<input id="imageKey" type="password" placeholder="可与文本模型相同" autocomplete="off" /></label>
+          </div>
+        </fieldset>
+
+        <fieldset class="provider-block">
+          <legend>3. 视频模型（图片 → 分镜视频）</legend>
+          <div class="form-grid">
+            <label>服务商<select id="videoProvider">
+              <option value="ark" selected>火山方舟 Seedance</option>
+              <option value="kling">可灵 Kling</option>
+              <option value="custom">自定义（Ark 兼容）</option>
+            </select></label>
+            <label>接口地址<input id="videoBase" value="https://ark.cn-beijing.volces.com/api/v3" /></label>
+            <label>模型 ID<input id="videoModel" value="doubao-seedance-2-0-260128" /></label>
+            <label>API Key<input id="videoKey" type="password" placeholder="可与图片模型相同" autocomplete="off" /></label>
+            <label>分辨率<select id="videoResolution"><option>480p</option><option selected>720p</option><option>1080p</option></select></label>
+            <label>音频<select id="videoAudio"><option value="off" selected>无音频</option><option value="native">原生音频（模型支持时）</option></select></label>
+          </div>
+          <p class="fineprint">可灵需要公网可访问的图片地址；若图片服务返回临时公网链接会自动使用，否则请改用火山方舟视频模型。</p>
+        </fieldset>
+
+        <fieldset class="provider-block">
+          <legend>4. 并发控制</legend>
+          <div class="form-grid">
+            <label>图片并发数<input id="imageConcurrency" type="number" min="1" max="8" value="2" /></label>
+            <label>视频并发数<input id="videoConcurrency" type="number" min="1" max="5" value="2" /></label>
+          </div>
+        </fieldset>
+
+        <label class="checkbox"><input type="checkbox" id="billingEnabled" /> 启用额度扣费（需要账户与额度）</label>
+        <div class="form-grid" id="billingPriceBox">
+          <label>每张图扣费<input id="priceImage" type="number" min="0" value="1" /></label>
+          <label>每个视频扣费<input id="priceVideo" type="number" min="0" value="5" /></label>
+          <label>合成扣费<input id="priceCompose" type="number" min="0" value="1" /></label>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-danger-ghost" id="btnClearKeys">清除本机密钥</button>
+        <div>
+          <button class="btn btn-outline" data-close="settingsModal">取消</button>
+          <button class="btn btn-primary" id="btnSaveSettings">保存设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 账户与充值 -->
+  <div class="modal hidden" id="accountModal">
+    <div class="modal-backdrop" data-close="accountModal"></div>
+    <div class="modal-dialog wide">
+      <div class="modal-head">
+        <h3>账户与充值</h3>
+        <button class="icon-btn" data-close="accountModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div id="authBox">
+          <div class="notice warning">
+            真实支付说明：充值款由<b>微信支付商户号</b>收取，个人微信账号不能作为收款账户。商户凭证未配置时充值接口会明确不可用，不会伪造到账。
+          </div>
+          <div class="tabs">
+            <button class="tab active" data-tab="login">登录</button>
+            <button class="tab" data-tab="register">注册</button>
+          </div>
+          <div id="loginForm" class="auth-form">
+            <label>邮箱<input id="loginEmail" type="email" placeholder="you@example.com" /></label>
+            <label>密码<input id="loginPassword" type="password" placeholder="至少 8 位" /></label>
+            <button class="btn btn-primary" id="btnLogin">登录</button>
+          </div>
+          <div id="registerForm" class="auth-form hidden">
+            <label>邮箱<input id="registerEmail" type="email" placeholder="you@example.com" /></label>
+            <label>昵称<input id="registerNickname" placeholder="怎么称呼你" /></label>
+            <label>密码<input id="registerPassword" type="password" placeholder="至少 8 位" /></label>
+            <button class="btn btn-primary" id="btnRegister">创建正式账户</button>
+          </div>
+        </div>
+
+        <div id="accountBox" class="hidden">
+          <div class="account-info" id="accountInfo"></div>
+          <div class="tabs">
+            <button class="tab active" data-pay="manual">个人收款码（人工审核）</button>
+            <button class="tab" data-pay="merchant">微信支付商户（自动到账）</button>
+          </div>
+
+          <div id="manualPayBox">
+            <div class="notice warning">
+              个人收款码没有支付回调，<b>付款后不会自动到账</b>。请转账后上传付款凭证，管理员核对后才会增加额度。个人码用于商业收款可能违反微信支付规则，请自行评估风险。
+            </div>
+            <div class="notice">
+              <b>收款码未配置</b>：当前展示的是占位图。请自行将你的收款码保存为 <code>public/assets/payment-qr.jpg</code> 后刷新页面，即可启用扫码充值。
+            </div>
+            <div class="qr-box">
+              <img src="/assets/payment-qr.jpg" alt="收款码占位图（部署时请替换为你的收款码）" />
+              <div>
+                <div class="fineprint">扫码转账后，请在下方填写额度并上传付款截图。</div>
+              </div>
+            </div>
+            <div class="form-grid">
+              <label>充值额度（1 额度 = <span id="unitPriceManual">--</span> 元）<input id="rechargeCreditsManual" type="number" min="1" value="100" /></label>
+              <div class="pay-amount">应付金额：<b id="payAmountManual">--</b></div>
+              <label>付款凭证<input id="proofFile" type="file" accept="image/png,image/jpeg,image/webp" /></label>
+              <button class="btn btn-primary align-end" id="btnManualRecharge">提交审核</button>
+            </div>
+            <div id="manualOrderHint" class="fineprint"></div>
+          </div>
+
+          <div id="merchantPayBox" class="hidden">
+            <div class="form-grid">
+              <label>充值额度（1 额度 = <span id="unitPrice">--</span> 元）<input id="rechargeCredits" type="number" min="1" value="100" /></label>
+              <div class="pay-amount">应付金额：<b id="payAmount">--</b></div>
+              <button class="btn btn-primary align-end" id="btnRecharge">微信支付充值</button>
+            </div>
+            <div id="qrBox" class="qr-box hidden">
+              <img id="qrImage" alt="微信支付二维码" />
+              <div>
+                <div id="qrOrder" class="fineprint"></div>
+                <div class="fineprint">请用微信扫码支付。页面会自动查询支付结果，到账后额度立即更新。</div>
+              </div>
+            </div>
+          </div>
+
+          <div id="adminBox" class="hidden">
+            <div class="panel-head sub-head"><h4>待审核的人工充值</h4><button class="btn btn-mini" id="btnRefreshAdmin">刷新</button></div>
+            <div id="adminOrders" class="mini-list"></div>
+          </div>
+
+          <div class="panel-head sub-head"><h4>充值记录</h4><button class="btn btn-mini" id="btnRefreshOrders">刷新</button></div>
+          <div id="orderList" class="mini-list"></div>
+          <div class="panel-head sub-head"><h4>额度明细</h4></div>
+          <div id="ledgerList" class="mini-list"></div>
+          <button class="btn btn-ghost" id="btnLogout">退出登录</button>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-outline" data-close="accountModal">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

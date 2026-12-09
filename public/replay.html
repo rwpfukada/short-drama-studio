@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>短剧流水线 · 全流程回放</title>
+<style>
+  :root {
+    --bg: #0e1117; --panel: #161b22; --panel2: #1c2129; --border: #2b313b;
+    --text: #e6edf3; --muted: #8b949e; --accent: #4f9cf9; --green: #3fb950;
+    --amber: #d29922; --purple: #a371f7; --red: #f85149;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; line-height: 1.6; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 60px; }
+
+  header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+  h1 { font-size: 22px; font-weight: 650; }
+  h1 span { color: var(--accent); }
+  .badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 12px; background: rgba(210,153,34,.15); color: var(--amber); border: 1px solid rgba(210,153,34,.35); }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 24px; }
+
+  .bar { display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 12px 16px; margin-bottom: 20px; flex-wrap: wrap; }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 16px; font-size: 13px; cursor: pointer; transition: .15s; }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { opacity: .9; color: #fff; }
+  .speed { margin-left: auto; color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .speed select { background: var(--panel2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
+
+  .timeline { display: flex; gap: 0; margin-bottom: 24px; }
+  .step { flex: 1; text-align: center; position: relative; padding-top: 30px; color: var(--muted); font-size: 12px; }
+  .step::before { content: ''; position: absolute; top: 10px; left: 0; right: 0; height: 2px; background: var(--border); }
+  .step:first-child::before { left: 50%; }
+  .step:last-child::before { right: 50%; }
+  .step .dot { position: absolute; top: 4px; left: 50%; transform: translateX(-50%); width: 14px; height: 14px; border-radius: 50%; background: var(--border); border: 2px solid var(--bg); z-index: 2; transition: .3s; }
+  .step.active .dot { background: var(--accent); box-shadow: 0 0 0 4px rgba(79,156,249,.2); }
+  .step.done .dot { background: var(--green); }
+  .step.active, .step.done { color: var(--text); }
+
+  .grid { display: grid; grid-template-columns: 1fr 340px; gap: 20px; }
+  @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .card h2 { font-size: 15px; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+  .card h2 .n { display: inline-flex; width: 22px; height: 22px; align-items: center; justify-content: center; border-radius: 6px; background: var(--accent); color: #fff; font-size: 12px; }
+
+  .stage-body { min-height: 300px; }
+  .hidden { display: none !important; }
+
+  .novel { background: var(--panel2); border-left: 3px solid var(--accent); padding: 16px 18px; border-radius: 0 8px 8px 0; color: var(--text); font-size: 15px; }
+
+  .shots { display: grid; gap: 12px; }
+  .shot { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; opacity: 0; transform: translateY(10px); transition: .4s; }
+  .shot.show { opacity: 1; transform: none; }
+  .shot .head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .shot .idx { background: var(--purple); color: #fff; font-size: 12px; padding: 2px 9px; border-radius: 6px; }
+  .shot .meta { color: var(--muted); font-size: 12px; }
+  .shot p { font-size: 13px; margin: 3px 0; }
+  .shot .label { color: var(--muted); }
+  .shot .dialogue { color: var(--amber); }
+
+  .imgs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .imgbox { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; opacity: 0; transform: scale(.96); transition: .45s; }
+  .imgbox.show { opacity: 1; transform: none; }
+  .imgbox img { width: 100%; display: block; aspect-ratio: 9/16; object-fit: cover; }
+  .imgbox .cap { padding: 8px 10px; font-size: 12px; color: var(--muted); }
+
+  .videos { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .vidbox { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; opacity: 0; transition: .45s; }
+  .vidbox.show { opacity: 1; }
+  .vidbox video { width: 100%; display: block; aspect-ratio: 9/16; object-fit: cover; background: #000; }
+
+  .finalbox video { width: 100%; max-height: 460px; border-radius: 10px; background: #000; display: block; }
+  .downloads { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+  .downloads a { font-size: 12px; padding: 7px 12px; border-radius: 7px; border: 1px solid var(--border); color: var(--accent); text-decoration: none; }
+  .downloads a:hover { border-color: var(--accent); }
+
+  .console { background: #0a0d12; border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; height: 560px; position: sticky; top: 20px; }
+  .console .top { padding: 10px 14px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+  .console .top .live { width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: blink 1.2s infinite; }
+  @keyframes blink { 50% { opacity: .3; } }
+  .logs { flex: 1; overflow-y: auto; padding: 12px 14px; font-family: "SF Mono", Consolas, monospace; font-size: 12px; }
+  .log { margin-bottom: 6px; display: flex; gap: 8px; opacity: 0; transform: translateX(-6px); transition: .3s; }
+  .log.show { opacity: 1; transform: none; }
+  .log .t { color: #5a6675; flex-shrink: 0; }
+  .log .stage { flex-shrink: 0; }
+  .log .msg { color: var(--text); }
+  .log.success .stage, .log.success .msg { color: var(--green); }
+  .log.warn .stage, .log.warn .msg { color: var(--amber); }
+  .log.error .stage, .log.error .msg { color: var(--red); }
+  .progress-wrap { padding: 12px 14px; border-top: 1px solid var(--border); }
+  .progress-label { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .progress { height: 6px; background: var(--border); border-radius: 4px; overflow: hidden; }
+  .progress > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--green)); transition: width .4s; }
+
+  .notice { background: rgba(79,156,249,.08); border: 1px solid rgba(79,156,249,.25); border-radius: 10px; padding: 12px 16px; font-size: 13px; color: var(--muted); margin-bottom: 20px; }
+  .notice b { color: var(--accent); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span>短剧流水线</span> · 全流程回放</h1>
+    <span class="badge" id="runBadge">任务运行中</span>
+  </header>
+  <p class="sub">任务 ID：drama-1796826276916-6dfd10 ｜ 模式：一键生成正片 ｜ 2 个镜头 ｜ 本页忠实还原一次真实冒烟测试的全部过程</p>
+
+  <div class="notice">
+    <b>说明</b>：这是用已生成的测试素材做的流程回放，用于展示流水线如何一步步跑完。所有日志、分镜、图片、视频、成片均来自真实产物；画面为冒烟测试的占位内容。要生成你自己的片子，请填服务商 API Key。
+  </div>
+
+  <div class="bar">
+    <button class="primary" id="btnPlay">⏸ 暂停</button>
+    <button id="btnRestart">↻ 重新播放</button>
+    <button id="btnStep">⏭ 单步</button>
+    <div class="speed">速度
+      <select id="speed">
+        <option value="1.5">0.7×</option>
+        <option value="1" selected>1×</option>
+        <option value="0.6">1.5×</option>
+        <option value="0.3">3×</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="timeline" id="timeline">
+    <div class="step" data-s="prepare"><span class="dot"></span>准备</div>
+    <div class="step" data-s="script"><span class="dot"></span>分镜剧本</div>
+    <div class="step" data-s="image"><span class="dot"></span>分镜图片</div>
+    <div class="step" data-s="video"><span class="dot"></span>分镜视频</div>
+    <div class="step" data-s="compose"><span class="dot"></span>合成正片</div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2><span class="n" id="stageNum">1</span><span id="stageTitle">准备阶段</span></h2>
+      <div class="stage-body">
+        <div id="view-prepare" class="stage-view hidden">
+          <div class="novel">这是一段用于冒烟测试的虚构小说正文，内容长度超过二十个字，足以触发流水线启动条件。主角在雨夜遇到神秘人，随后展开一段离奇故事。</div>
+        </div>
+        <div id="view-script" class="stage-view hidden">
+          <div class="shots" id="shotList"></div>
+        </div>
+        <div id="view-image" class="stage-view hidden">
+          <div class="imgs" id="imgList"></div>
+        </div>
+        <div id="view-video" class="stage-view hidden">
+          <div class="videos" id="vidList"></div>
+        </div>
+        <div id="view-compose" class="stage-view hidden">
+          <div class="finalbox">
+            <video id="finalVideo" controls preload="metadata"></video>
+          </div>
+          <div class="downloads">
+            <a id="dlMp4" download>⬇ 下载 MP4</a>
+            <a id="dlSrt" download>⬇ 下载字幕 SRT</a>
+            <a id="dlJson" download>⬇ 下载分镜 JSON</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="console">
+      <div class="top"><span class="live"></span>实时日志 · pipeline.log</div>
+      <div class="logs" id="logs"></div>
+      <div class="progress-wrap">
+        <div class="progress-label"><span id="progressText">进度</span><span id="progressPct">0%</span></div>
+        <div class="progress"><div id="progressBar"></div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const BASE = '/media/drama-1796826276916-6dfd10';
+const $ = (id) => document.getElementById(id);
+
+// 忠实还原 pipeline.js 产生的日志序列
+const events = [
+  { s:'prepare', l:'info',    m:'流水线启动',                                    p:2,  v:'prepare' },
+  { s:'script',  l:'info',    m:'开始：小说 → 分镜剧本',                          p:4,  v:'script' },
+  { s:'script',  l:'info',    m:'解析小说结构，提炼角色与场景',                    p:8,  v:'script', shot:1 },
+  { s:'script',  l:'info',    m:'生成分镜 1/2：测试场景 · 近景',                   p:12, v:'script', shot:1 },
+  { s:'script',  l:'info',    m:'生成分镜 2/2：测试场景 · 近景',                   p:16, v:'script', shot:2 },
+  { s:'script',  l:'success', m:'分镜剧本已保存，共 2 镜',                         p:18, v:'script', shot:2 },
+  { s:'image',   l:'info',    m:'开始：分镜 → 图片',                              p:20, v:'image' },
+  { s:'image',   l:'info',    m:'镜头 1：正在生成图片（720×1280）',                p:26, v:'image', img:1 },
+  { s:'image',   l:'info',    m:'图片 1/2 完成',                                  p:35, v:'image', img:1 },
+  { s:'image',   l:'info',    m:'镜头 2：正在生成图片（720×1280）',                p:42, v:'image', img:2 },
+  { s:'image',   l:'info',    m:'图片 2/2 完成',                                  p:50, v:'image', img:2 },
+  { s:'image',   l:'success', m:'全部图片生成完毕',                               p:50, v:'image' },
+  { s:'video',   l:'info',    m:'开始：图片 → 分镜视频（异步任务，请耐心等待）',   p:51, v:'video' },
+  { s:'video',   l:'info',    m:'镜头 1：提交图生视频任务',                        p:58, v:'video', vid:1 },
+  { s:'video',   l:'info',    m:'视频 1/2 完成',                                  p:71, v:'video', vid:1 },
+  { s:'video',   l:'info',    m:'镜头 2：提交图生视频任务',                        p:78, v:'video', vid:2 },
+  { s:'video',   l:'info',    m:'视频 2/2 完成',                                  p:91, v:'video', vid:2 },
+  { s:'video',   l:'success', m:'全部分镜视频生成完毕',                           p:91, v:'video' },
+  { s:'compose', l:'info',    m:'开始：合成完整正片',                             p:92, v:'compose' },
+  { s:'compose', l:'info',    m:'正在拼接分镜视频（快速模式）…',                  p:96, v:'compose' },
+  { s:'compose', l:'info',    m:'生成 SRT 字幕文件',                              p:98, v:'compose' },
+  { s:'done',    l:'success', m:'一键流水线完成，正片已生成',                     p:100, v:'compose' },
+];
+
+const stageInfo = {
+  prepare: ['1','准备阶段'], script: ['2','分镜剧本'], image: ['3','分镜图片'],
+  video: ['4','分镜视频'], compose: ['5','合成正片'], done: ['5','合成正片']
+};
+
+const shots = [
+  { id:1, scene:'测试场景', type:'近景', desc:'测试画面', dialogue:'第1句对白', duration:4 },
+  { id:2, scene:'测试场景', type:'近景', desc:'测试画面', dialogue:'第2句对白', duration:4 },
+];
+
+let idx = 0, playing = true, speed = 1, timer = null;
+
+function showView(v) {
+  document.querySelectorAll('.stage-view').forEach(e => e.classList.add('hidden'));
+  $('view-' + v).classList.remove('hidden');
+}
+
+function setStage(s) {
+  document.querySelectorAll('.step').forEach(el => {
+    const order = ['prepare','script','image','video','compose'];
+    const cur = order.indexOf(s === 'done' ? 'compose' : s);
+    const thisIdx = order.indexOf(el.dataset.s);
+    el.classList.toggle('active', thisIdx === cur);
+    el.classList.toggle('done', thisIdx < cur);
+  });
+  const info = stageInfo[s] || stageInfo.prepare;
+  $('stageNum').textContent = info[0];
+  $('stageTitle').textContent = info[1];
+}
+
+function addLog(ev) {
+  const box = $('logs');
+  const row = document.createElement('div');
+  row.className = 'log ' + ev.l;
+  const t = new Date().toLocaleTimeString('zh-CN', { hour12:false });
+  row.innerHTML = `<span class="t">${t}</span><span class="stage">[${ev.s}]</span><span class="msg">${ev.m}</span>`;
+  box.appendChild(row);
+  requestAnimationFrame(() => row.classList.add('show'));
+  box.scrollTop = box.scrollHeight;
+  $('progressPct').textContent = ev.p + '%';
+  $('progressBar').style.width = ev.p + '%';
+  $('progressText').textContent = ev.s === 'done' ? '已完成' : '阶段：' + (stageInfo[ev.s]?.[1] || ev.s);
+}
+
+function revealShot(n) {
+  const el = document.querySelector(`.shot[data-id="${n}"]`);
+  if (el) requestAnimationFrame(() => el.classList.add('show'));
+}
+function revealImg(n) {
+  const el = document.querySelector(`.imgbox[data-id="${n}"]`);
+  if (el) requestAnimationFrame(() => el.classList.add('show'));
+}
+function revealVid(n) {
+  const el = document.querySelector(`.vidbox[data-id="${n}"]`);
+  if (el) requestAnimationFrame(() => el.classList.add('show'));
+}
+
+function stepOnce() {
+  if (idx >= events.length) { finish(); return false; }
+  const ev = events[idx++];
+  showView(ev.v);
+  setStage(ev.s);
+  addLog(ev);
+  if (ev.shot) revealShot(ev.shot);
+  if (ev.img) revealImg(ev.img);
+  if (ev.vid) revealVid(ev.vid);
+  if (ev.s === 'done') finish();
+  return true;
+}
+
+function finish() {
+  $('runBadge').textContent = '✓ 已完成';
+  $('runBadge').style.background = 'rgba(63,185,80,.15)';
+  $('runBadge').style.color = 'var(--green)';
+  $('runBadge').style.borderColor = 'rgba(63,185,80,.35)';
+  $('btnPlay').textContent = '▶ 已结束';
+  playing = false;
+  clearTimeout(timer);
+}
+
+function schedule() {
+  clearTimeout(timer);
+  if (!playing) return;
+  timer = setTimeout(() => {
+    if (stepOnce() && idx < events.length) schedule();
+  }, 900 * speed);
+}
+
+function buildShots() {
+  $('shotList').innerHTML = shots.map(s => `
+    <div class="shot" data-id="${s.id}">
+      <div class="head"><span class="idx">镜头 ${s.id}</span><span class="meta">${s.scene} · ${s.type} · ${s.duration}s</span></div>
+      <p><span class="label">画面：</span>${s.desc}</p>
+      <p><span class="label">提示词：</span>蓝色背景 · 镜头缓慢推进</p>
+      <p class="dialogue"><span class="label">对白：</span>${s.dialogue}</p>
+    </div>`).join('');
+  $('imgList').innerHTML = [1,2].map(n => `
+    <div class="imgbox" data-id="${n}">
+      <img src="${BASE}/images/shot-0${n}.png" alt="镜头 ${n} 图片" />
+      <div class="cap">镜头 ${n} · 分镜图片 · 720×1280</div>
+    </div>`).join('');
+  $('vidList').innerHTML = [1,2].map(n => `
+    <div class="vidbox" data-id="${n}">
+      <video src="${BASE}/videos/shot-0${n}.mp4" muted playsinline loop></video>
+    </div>`).join('');
+  $('finalVideo').src = `${BASE}/final/drama-1796826276916-6dfd10.mp4`;
+  $('dlMp4').href = `${BASE}/final/drama-1796826276916-6dfd10.mp4`;
+  $('dlSrt').href = `${BASE}/final/subtitles.srt`;
+  $('dlJson').href = `${BASE}/storyboard.json`;
+}
+
+$('btnPlay').addEventListener('click', () => {
+  if (idx >= events.length) { restart(); return; }
+  playing = !playing;
+  $('btnPlay').textContent = playing ? '⏸ 暂停' : '▶ 继续';
+  if (playing) schedule(); else clearTimeout(timer);
+});
+$('btnRestart').addEventListener('click', restart);
+$('btnStep').addEventListener('click', () => { playing = false; clearTimeout(timer); $('btnPlay').textContent = '▶ 继续'; stepOnce(); });
+$('speed').addEventListener('change', (e) => { speed = Number(e.target.value); if (playing) schedule(); });
+
+function restart() {
+  idx = 0; playing = true;
+  $('logs').innerHTML = '';
+  $('runBadge').textContent = '任务运行中';
+  $('runBadge').style.cssText = '';
+  $('btnPlay').textContent = '⏸ 暂停';
+  document.querySelectorAll('.shot,.imgbox,.vidbox').forEach(e => e.classList.remove('show'));
+  $('finalVideo').pause();
+  stepOnce();
+  if (idx < events.length) schedule();
+}
+
+buildShots();
+restart();
+</script>
+</body>
+</html>
